@@ -1,67 +1,62 @@
-# Terraform
+# Atmos and Terraform
 
-Terraform provisions three Talos VMs, one on each Proxmox node. Every VM is a
-Kubernetes control-plane, etcd, and workload node.
+The stacks in `terraform/stacks/` correspond to Incus hosts. Each stack uses
+the shared `incus-vm` component from `terraform/components/terraform/incus-vm/`.
+The component manages the VM and its installer volume.
+`terraform/stacks/_defaults.yaml` supplies the Talos ISO and boot settings.
 
-## Module
+`atlas` runs `talos-01`, and `hades` runs `talos-02`. `venus` is disabled until
+it joins Incus. The provider uses the workstation's trusted remote `lab:`.
 
-The root module is under `terraform/` and uses `bpg/proxmox` `0.111.1`.
+## Plan and apply
 
-It manages:
-
-- The pinned Talos ISO on each Proxmox node.
-- VM IDs `200`, `201`, and `202`.
-- Stable VM names and MAC addresses.
-- UEFI, Q35, VirtIO SCSI, fixed memory, and serial consoles.
-- VM startup and boot order.
-
-Provider authentication and Proxmox account setup are documented in
-[proxmox.md](proxmox.md).
-
-## Taskfile Workflow
+Run Task from the repository root:
 
 ```sh
-task terraform:init
-task terraform:validate
+task validate
 task terraform:plan
-terraform -chdir=terraform apply tfplan
+task terraform:plan HOST=atlas
+task terraform:apply HOST=atlas
 ```
 
-The equivalent direct Terraform commands are:
+The plan command shows a preview without saving a plan. Apply computes a new
+plan and prompts for confirmation.
+
+To run Atmos directly, prepare the installer first:
 
 ```sh
-terraform -chdir=terraform init
-terraform -chdir=terraform fmt -check -recursive
-terraform -chdir=terraform validate
-terraform -chdir=terraform plan
-terraform -chdir=terraform apply
+task terraform:incus:iso
+cd terraform
+atmos terraform plan talos-01 -s atlas
+atmos terraform apply talos-01 -s atlas
 ```
 
-## Variables
+For a single VM within a host, add `VM=talos-01` to a host-specific Task
+command. Atmos CLI users can target `incus_instance.vm["talos-01"]` with
+Terraform's `-target` flag. This also includes its installer volume dependency.
+Use a full-host plan to review changes outside the selected VM.
 
-Topology and infrastructure defaults are defined in `config/cluster.yaml`,
-including:
+## State and working files
 
-- Proxmox endpoint, storage, and network bridge.
-- Talos version and ISO checksum.
-- VM CPU, memory, and disk sizing.
-- Proxmox node placement, VM IDs, IP addresses, and MAC addresses.
+Each host has a separate local state file under `terraform/.state/`. Keep these
+files if you clean the working directories. If resources already exist,
+restore their matching state or import the resources before applying.
 
-Environment variables used by the provider are shown in `.envrc.example`.
+Atmos places generated files under `terraform/.workdir/`. Task downloads the
+installer into `terraform/.cache/`. Git ignores all three directories.
 
-## State
+## Add `venus`
 
-Terraform state is currently local and ignored by Git. The active state tracks
-the three Talos VMs and downloaded ISO resources. A fresh clone does not contain
-that state.
+After `venus` joins Incus, verify its LAN bridge in `terraform/stacks/venus.yaml`.
+Set `NODE_3.NODE_ENABLED` to `true` in `config/nodes.yaml`. Then provision the VM:
 
-For a complete rebuild where the managed resources no longer exist, a new state
-can create them. If the resources still exist, restore the matching state or
-import them before applying.
+```sh
+task terraform:plan HOST=venus
+task terraform:apply HOST=venus
+talosctl --nodes 192.168.5.122 get disks --insecure
+task talos:apply NODE=talos-03 INSECURE=--insecure
+task talos:health
+```
 
-## Talos Handoff
-
-The VMs boot from their empty `scsi0` disk first and fall back to the Talos ISO.
-DHCP reservations map their configured MAC addresses to their configured node
-addresses in maintenance mode. `task bootstrap` handles machine configuration,
-installation, etcd bootstrap, Kubernetes, and Flux.
+Verify the install disk before applying the machine configuration. `talos-03`
+joins with the existing Talos secrets. Bootstrap etcd only on the initial cluster.

@@ -1,0 +1,17 @@
+base_path: .
+
+components:
+  terraform:
+    base_path: components/terraform
+    command: terraform
+    auto_generate_backend_file: true
+    workspaces_enabled: false
+    plan:
+      skip_planfile: true
+
+stacks:
+  base_path: stacks
+  included_paths:
+    - "*.yaml"
+  excluded_paths:
+    - _defaults.yaml

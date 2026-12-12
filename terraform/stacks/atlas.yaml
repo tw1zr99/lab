@@ -1,0 +1,24 @@
+import:
+  - _defaults
+
+components:
+  terraform:
+    talos-01:
+      metadata:
+        component: incus-vm
+        type: !include >-
+          ../../config/nodes.yaml '(.NODE_1.NODE_ENABLED | to_string) as $enabled | {"true": "real", "false": "abstract"}[$enabled]'
+      backend:
+        local:
+          path: ../../../.state/atlas.tfstate
+      vars:
+        member: atlas
+        bridge: management
+        nodes:
+          - name: !include ../../config/cluster.yaml .NODE_1_NAME
+            enabled: !include ../../config/nodes.yaml .NODE_1.NODE_ENABLED
+            ip_address: !include ../../config/cluster.yaml .NODE_1_ADDRESS
+            mac_address: !include ../../config/cluster.yaml .NODE_1_MAC_ADDRESS
+            cpu: 4
+            memory: 8GiB
+            disk: 100GiB

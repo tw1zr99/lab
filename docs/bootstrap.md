@@ -1,7 +1,7 @@
 # Cluster bootstrap
 
 This is the canonical runbook for rebuilding the production cluster from empty
-Proxmox VMs. Commands run from the repository root unless stated otherwise.
+Incus VMs. Commands run from the repository root unless stated otherwise.
 
 Terraform provisions the VMs. After the VMs are running in Talos maintenance
 mode, `task bootstrap` configures Talos,
@@ -11,8 +11,10 @@ bootstraps Kubernetes, installs Flux, and waits for GitOps convergence.
 
 The repository cannot configure these external dependencies:
 
-- The Proxmox nodes from `config/cluster.yaml` are online and use the configured
-  storage and network bridge.
+- The enabled Incus members from `terraform/stacks/` are online.
+- Each member has the configured storage pool and LAN bridge. On IncusOS,
+  add the `instances` role to the LAN interface and retain its existing roles.
+- The old VMs are off the LAN before the new VMs reuse their IPs and MACs.
 - DHCP reserves the node MAC addresses and addresses from `config/cluster.yaml`
   for Talos maintenance mode.
 - The configured Kubernetes API VIP is reserved.
@@ -45,11 +47,11 @@ the configured ingress address.
 
 Install these commands:
 
-- Terraform `>= 1.9.0`
+- Atmos `1.235.1`, Terraform `>= 1.9.0`, and the Incus CLI
 - `talosctl` matching `TALOS_VERSION` in `config/cluster.yaml`
 - `talhelper` `v3.1.16` or newer
-- `mikefarah/yq` `v4`, `sops`, `age`, `kubectl`, `flux`, `go-task`, `git`, `curl`, and
-  `direnv`
+- `mikefarah/yq` `v4`, `sops`, `age`, `kubectl`, `flux`, `go-task`, `git`, `curl`,
+  and `direnv`
 
 Create the ignored environment file and fill in the real values:
 
@@ -64,7 +66,7 @@ task preflight
 `.envrc`, `kubeconfig`, rendered Talos machine configs, Terraform state, or a
 saved Terraform plan.
 
-Create the Proxmox account and API token using [proxmox.md](proxmox.md).
+Register the trusted Incus remote `lab:` on the workstation.
 Terraform configuration and state are documented in
 [terraform.md](terraform.md).
 
@@ -91,29 +93,30 @@ root, so do not run `kubectl kustomize` against that directory.
 
 ## 4. Provision the Talos VMs
 
-Create a saved plan:
+Preview the changes for each enabled host:
 
 ```sh
 task terraform:plan
 ```
 
-Apply the saved plan with Terraform:
+Apply the initial two host configurations:
 
 ```sh
-terraform -chdir=terraform apply tfplan
+task terraform:apply HOST=atlas
+task terraform:apply HOST=hades
 ```
 
-Terraform downloads the pinned Talos ISO on each Proxmox node and creates the
-configured VMs. Each VM boots its empty disk first, falls back to the ISO,
-receives its reserved DHCP address, and enters maintenance mode.
+The plan task downloads the Talos ISO for the configured release. Terraform imports it on each
+target member and creates the configured VMs. Each empty VM falls back to the
+ISO and enters maintenance mode with its reserved DHCP address.
 
-Confirm all three nodes are reachable and inspect their disks:
+Inspect the disks on the enabled nodes:
 
 ```sh
 task talos:disks
 ```
 
-The reported system disk must match `talos.installDisk` in
+The reported system disk must match `TALOS_INSTALL_DISK` in
 `config/cluster.yaml`.
 
 ## 5. Bootstrap Talos and Flux
@@ -169,7 +172,7 @@ kubectl get servicel2statuses.metallb.io --all-namespaces
 
 Expected results:
 
-- All three nodes are `Ready`.
+- All enabled nodes are `Ready`.
 - Every Flux Kustomization and HelmRelease is `Ready`.
 - PersistentVolumeClaims are `Bound`.
 - A MetalLB `ServiceL2Status` assigns the Traefik service to one node.

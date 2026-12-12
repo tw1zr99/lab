@@ -10,5 +10,4 @@ resources:
   - ingress.yaml
   - hosts/adguard.yaml
   - hosts/openwrt.yaml
-  - hosts/pve.yaml
   - hosts/truenas.yaml

@@ -1,22 +1,18 @@
 # Architecture
 
-This repository defines a three-node Kubernetes cluster distributed across a
-three-host Proxmox environment. Every Talos VM runs control-plane, etcd, and
-workload roles. Flux reconciles the cluster from Git.
+This repository defines a Kubernetes cluster on Incus. Every Talos VM runs
+the control plane and etcd. Flux reconciles the cluster from Git.
 
-## Proxmox
+## Incus
 
-Proxmox VE provides the virtualization layer across three hosts. Each host runs
-one Talos VM. Host placement, storage, and network identifiers are defined in
-`config/cluster.yaml`.
+Incus runs one Talos VM on each enabled member. The host stacks in
+`terraform/stacks/` define VM placement, storage, and LAN bridges.
 
-See [proxmox.md](proxmox.md) for host placement, API authentication, TLS, and
-network prerequisites.
+## Atmos and Terraform
 
-## Terraform
-
-Terraform downloads the pinned Talos ISO and creates the VMs with stable IDs,
-MAC addresses, UEFI, Q35, VirtIO SCSI, serial consoles, and fixed resources.
+Each Incus host has its own Atmos stack and Terraform state file.
+Terraform imports the pinned Talos ISO and creates VMs with stable names,
+MAC addresses, UEFI, VirtIO SCSI, and fixed resources.
 
 See [terraform.md](terraform.md) for module details, commands, variables, and
 state handling.
@@ -104,7 +100,9 @@ Terraform state remain outside Git.
 │   ├── clusters/production/            # Flux cluster entrypoint
 │   └── infrastructure/                 # Controllers and shared configuration
 ├── talos/                              # Talhelper source and encrypted secrets
-├── terraform/                          # Proxmox VM module
+├── terraform/                          # Atmos project
+│   ├── components/terraform/incus-vm/  # Shared Incus VM component
+│   └── stacks/                         # One stack per Incus host
 ├── Taskfile.yml                        # Reproducible commands
 └── README.md                           # Project overview
 ```

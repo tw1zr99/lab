@@ -1,6 +1,6 @@
 ---
 # go-task (https://taskfile.dev) entrypoint for building the cluster from scratch.
-#   task terraform:plan -> validate and create a saved Proxmox plan
+#   task terraform:plan -> preview the enabled Incus host stacks
 #   task bootstrap      -> Talos cluster + Flux GitOps, end to end
 version: "3"
 
@@ -9,6 +9,7 @@ includes:
 
 vars:
   CONFIG_FILE: "{{.ROOT_DIR}}/config/cluster.yaml"
+  NODE_CONFIG_FILE: "{{.ROOT_DIR}}/config/nodes.yaml"
   CLUSTER_VARS_FILE: "{{.ROOT_DIR}}/kubernetes/clusters/production/cluster-vars.yaml"
   TERRAFORM_DIR: "{{.ROOT_DIR}}/terraform"
   TALOS_DIR: "{{.ROOT_DIR}}/talos"
@@ -25,8 +26,12 @@ vars:
     sh: yq -r '.TALOS_VERSION' {{.CONFIG_FILE}}
   KUBERNETES_VERSION:
     sh: yq -r '.KUBERNETES_VERSION' {{.CONFIG_FILE}}
-  KUBERNETES_UPGRADE_NODE:
-    sh: yq -r '.NODE_1_ADDRESS' {{.CONFIG_FILE}}
+  ENABLED_NODE_NAMES:
+    sh: yq -r 'load("{{.CONFIG_FILE}}") as $cluster | [to_entries[] | select(.value.NODE_ENABLED == true) | .key as $key | $cluster[$key + "_NAME"]] | join(" ")' "{{.NODE_CONFIG_FILE}}"
+  ENABLED_NODE_ADDRESSES:
+    sh: yq -r 'load("{{.CONFIG_FILE}}") as $cluster | [to_entries[] | select(.value.NODE_ENABLED == true) | .key as $key | $cluster[$key + "_ADDRESS"]] | join(",")' "{{.NODE_CONFIG_FILE}}"
+  FIRST_ENABLED_NODE: '{{first (splitList " " .ENABLED_NODE_NAMES)}}'
+  KUBERNETES_UPGRADE_NODE: '{{first (splitList "," .ENABLED_NODE_ADDRESSES)}}'
   CLUSTER_DOMAIN:
     sh: yq -r '.CLUSTER_DOMAIN' {{.CONFIG_FILE}}
   INGRESS_ADDRESS:
@@ -82,7 +87,7 @@ tasks:
         msg: "mikefarah/yq v4 must be installed"
     cmds:
       - |
-        for command in terraform talosctl talhelper sops age kubectl flux task git curl yq; do
+        for command in atmos terraform incus talosctl talhelper sops age kubectl flux task git curl yq; do
           command -v "$command" >/dev/null || {
             echo "Missing required command: $command" >&2
             exit 1
@@ -134,28 +139,98 @@ tasks:
   # --- Terraform -------------------------------------------------------------
   terraform:init:
     desc: "Initialize Terraform providers"
-    dir: "{{.TERRAFORM_DIR}}"
-    preconditions:
-      - sh: test -n "$PROXMOX_VE_API_TOKEN"
-        msg: "PROXMOX_VE_API_TOKEN must be set (configure it in .envrc)"
     cmds:
-      - terraform init
+      - task: terraform:check-component
+        vars: { OPERATION: init }
 
   terraform:validate:
-    desc: "Check Terraform formatting and validate the Proxmox configuration"
+    desc: "Check Terraform formatting and validate the Atmos stack and Incus component"
     dir: "{{.TERRAFORM_DIR}}"
     deps: [terraform:init]
     cmds:
-      - terraform fmt -check -recursive
-      - terraform validate
+      - terraform fmt -check -recursive components/terraform
+      - atmos validate stacks
+      - task: terraform:check-component
+        vars: { OPERATION: validate }
+
+  terraform:check-component:
+    internal: true
+    dir: "{{.TERRAFORM_DIR}}"
+    cmds:
+      - |
+        set -eu
+        stacks="$(atmos describe stacks --format json)"
+        first="$(printf '%s\n' "$stacks" | yq -p=json -r '[to_entries[] | .key as $stack | .value.components.terraform | to_entries[] | select(.value.metadata.type != "abstract") | [.key, $stack] | join(" ")] | .[0] // ""')"
+        if [ -n "$first" ]; then
+          atmos terraform {{.OPERATION}} "${first%% *}" -s "${first#* }"
+        fi
 
   terraform:plan:
-    desc: "Create and display a saved Proxmox plan at terraform/tfplan"
-    dir: "{{.TERRAFORM_DIR}}"
-    deps: [terraform:validate]
+    desc: "Preview all hosts, one HOST, or one VM on a HOST"
+    aliases: [terraform:incus:plan]
+    deps: [terraform:validate, terraform:incus:iso]
     cmds:
-      - terraform plan -out=tfplan
-      - terraform show tfplan
+      - task: terraform:host
+        vars: { OPERATION: plan }
+
+  terraform:apply:
+    desc: "Apply one HOST or one VM on a HOST"
+    deps: [terraform:incus:iso]
+    preconditions:
+      - sh: test -n "$INCUS_HOST"
+        msg: "Set HOST to the Incus stack you want to apply."
+    env:
+      INCUS_HOST: "{{.HOST}}"
+    cmds:
+      - task: terraform:host
+        vars: { OPERATION: apply }
+
+  terraform:host:
+    internal: true
+    dir: "{{.TERRAFORM_DIR}}"
+    env:
+      INCUS_HOST: "{{.HOST}}"
+      TALOS_VM: "{{.VM}}"
+      TERRAFORM_OPERATION: "{{.OPERATION}}"
+    cmds:
+      - |
+        set -eu
+        if [ -z "$INCUS_HOST" ]; then
+          if [ -n "$TALOS_VM" ]; then
+            echo "Set HOST when selecting a VM." >&2
+            exit 1
+          fi
+          atmos terraform plan --all
+          exit
+        fi
+        components="$(atmos list components -s "$INCUS_HOST" --format json)"
+        component="$(printf '%s\n' "$components" | yq -p=json -r 'select(length == 1) | .[0].Component')"
+        if [ -z "$component" ]; then
+          echo "Expected one enabled component for $INCUS_HOST." >&2
+          exit 1
+        fi
+        set -- "$component" -s "$INCUS_HOST"
+        if [ -n "$TALOS_VM" ]; then
+          set -- "$@" "-target=incus_instance.vm[\"$TALOS_VM\"]"
+        fi
+        atmos terraform "$TERRAFORM_OPERATION" "$@"
+
+  terraform:incus:iso:
+    desc: "Download the Talos installer for Incus"
+    dir: "{{.TERRAFORM_DIR}}"
+    cmds:
+      - |
+        set -eu
+        mkdir -p .cache
+        iso=".cache/talos-{{trimPrefix "v" .TALOS_VERSION}}-metal-amd64.iso"
+        if [ ! -f "$iso" ]; then
+          temporary_iso="$(mktemp .cache/talos-iso.XXXXXX)"
+          trap 'rm -f "$temporary_iso"' EXIT
+          curl --fail --silent --show-error --location \
+            "https://github.com/siderolabs/talos/releases/download/{{.TALOS_VERSION}}/metal-amd64.iso" \
+            --output "$temporary_iso"
+          mv "$temporary_iso" "$iso"
+        fi
 
   # --- Talos -----------------------------------------------------------------
   talos:validate:
@@ -192,26 +267,57 @@ tasks:
       - talhelper genconfig --env-file {{.TALHELPER_ENV_FILE}}
 
   talos:disks:
-    desc: "List disks on every maintenance-mode Talos VM before installation"
+    desc: "List disks on enabled maintenance-mode Talos VMs before installation"
     cmds:
       - |
-        for node in $(yq -r '.NODE_1_ADDRESS, .NODE_2_ADDRESS, .NODE_3_ADDRESS' {{.CONFIG_FILE}}); do
+        set -e
+        for node in $(printf '%s' "{{.ENABLED_NODE_ADDRESSES}}" | tr ',' ' '); do
           talosctl --nodes "$node" get disks --insecure
         done
 
   talos:apply:
-    desc: "Apply machine config to all nodes (INSECURE=--insecure on first boot)"
+    desc: "Apply enabled machine configs (optional NODE; INSECURE=--insecure on first boot)"
     dir: "{{.TALOS_DIR}}"
     deps: [talos:genconfig]
+    env:
+      TARGET_NODE: "{{.NODE}}"
     cmds:
-      - talhelper gencommand apply --env-file {{.TALHELPER_ENV_FILE}} --extra-flags "{{.INSECURE}}" | bash
+      - |
+        set -e
+        nodes="{{.ENABLED_NODE_NAMES}}"
+        if [ -n "$TARGET_NODE" ]; then
+          case " $nodes " in
+            *" $TARGET_NODE "*) nodes="$TARGET_NODE" ;;
+            *) nodes="" ;;
+          esac
+        fi
+        if [ -z "$nodes" ]; then
+          echo "No enabled Talos node named $TARGET_NODE" >&2
+          exit 1
+        fi
+        for node in $nodes; do
+          command="$(talhelper gencommand apply --env-file {{.TALHELPER_ENV_FILE}} --node "$node" --extra-flags "{{.INSECURE}}")"
+          bash -c "$command"
+        done
+
+  talos:health:
+    desc: "Check the health of the enabled Talos control-plane nodes"
+    cmds:
+      - |
+        set -e
+        nodes="{{.ENABLED_NODE_ADDRESSES}}"
+        : "${nodes:?No Talos nodes are enabled.}"
+        talosctl health --endpoints "$nodes" --nodes "${nodes%%,*}" --control-plane-nodes "$nodes"
 
   talos:kubeconfig:
     desc: "Refresh the repository-local kubeconfig from Talos configuration"
     dir: "{{.TALOS_DIR}}"
     deps: [talos:genconfig]
+    preconditions:
+      - sh: test -n "{{.FIRST_ENABLED_NODE}}"
+        msg: "Enable a Talos node in config/nodes.yaml."
     cmds:
-      - talhelper gencommand kubeconfig --env-file {{.TALHELPER_ENV_FILE}} --extra-flags "{{.ROOT_DIR}} --force" | bash
+      - talhelper gencommand kubeconfig --env-file {{.TALHELPER_ENV_FILE}} --node "{{.FIRST_ENABLED_NODE}}" --extra-flags "{{.ROOT_DIR}} --force" | bash
 
   talos:bootstrap:
     desc: "First-time bring-up: apply configs, bootstrap etcd, fetch kubeconfig"
@@ -222,7 +328,7 @@ tasks:
       # Installation reboots each node before etcd becomes bootstrap-ready.
       - |
         for attempt in $(seq 1 30); do
-          if talhelper gencommand bootstrap --env-file {{.TALHELPER_ENV_FILE}} | bash; then
+          if talhelper gencommand bootstrap --env-file {{.TALHELPER_ENV_FILE}} --node "{{.FIRST_ENABLED_NODE}}" | bash; then
             break
           fi
           if [ "$attempt" -eq 30 ]; then
@@ -232,7 +338,7 @@ tasks:
           sleep 10
         done
       - task: talos:kubeconfig
-      - talhelper gencommand health --env-file {{.TALHELPER_ENV_FILE}} | bash
+      - task: talos:health
 
   # --- Flux ------------------------------------------------------------------
   flux:secret:
@@ -308,9 +414,7 @@ tasks:
         fi
       - kubectl get --raw=/readyz >/dev/null
       - kubectl wait nodes --all --for=condition=ready --timeout={{.BOOTSTRAP_TIMEOUT}}
-      - |
-        cd {{.TALOS_DIR}}
-        talhelper gencommand health --env-file {{.TALHELPER_ENV_FILE}} | bash
+      - task: talos:health
       - kubectl get nodes -o custom-columns='NAME:.metadata.name,CURRENT:.status.nodeInfo.kubeletVersion'
 
   kubernetes:upgrade:plan:
@@ -344,7 +448,9 @@ tasks:
         done
         kubectl get nodes -o custom-columns='NAME:.metadata.name,VERSION:.status.nodeInfo.kubeletVersion'
       - |
+        set -e
         target={{.KUBERNETES_VERSION}}
+        expected="$(printf '%s\n' "{{.ENABLED_NODE_NAMES}}" | wc -w)"
         for component in kube-apiserver kube-controller-manager kube-scheduler; do
           images="$(kubectl get pods --namespace kube-system --selector="component=$component" -o jsonpath='{range .items[*]}{.spec.containers[0].image}{"\n"}{end}')"
           count=0
@@ -355,8 +461,8 @@ tasks:
               *) echo "$component uses unexpected image $image" >&2; exit 1 ;;
             esac
           done
-          if [ "$count" -ne 3 ]; then
-            echo "Expected 3 $component pods, found $count" >&2
+          if [ "$count" -ne "$expected" ]; then
+            echo "Expected $expected $component pods, found $count" >&2
             exit 1
           fi
         done
@@ -371,7 +477,7 @@ tasks:
     desc: "Verify Talos, Kubernetes, Flux, storage, MetalLB, and HTTPS"
     dir: "{{.TALOS_DIR}}"
     cmds:
-      - talhelper gencommand health --env-file {{.TALHELPER_ENV_FILE}} | bash
+      - task: talos:health
       - |
         for attempt in $(seq 1 60); do
           if kubectl get --raw=/readyz >/dev/null 2>&1; then

@@ -1,0 +1,24 @@
+import:
+  - _defaults
+
+components:
+  terraform:
+    talos-03:
+      metadata:
+        component: incus-vm
+        type: !include >-
+          ../../config/nodes.yaml '(.NODE_3.NODE_ENABLED | to_string) as $enabled | {"true": "real", "false": "abstract"}[$enabled]'
+      backend:
+        local:
+          path: ../../../.state/venus.tfstate
+      vars:
+        member: venus
+        bridge: eno1
+        nodes:
+          - name: !include ../../config/cluster.yaml .NODE_3_NAME
+            enabled: !include ../../config/nodes.yaml .NODE_3.NODE_ENABLED
+            ip_address: !include ../../config/cluster.yaml .NODE_3_ADDRESS
+            mac_address: !include ../../config/cluster.yaml .NODE_3_MAC_ADDRESS
+            cpu: 2
+            memory: 3GiB
+            disk: 50GiB

@@ -2,7 +2,7 @@
 
 ## Start Here
 
-- [Cluster bootstrap](bootstrap.md) - build the platform from empty Proxmox VMs.
+- [Cluster bootstrap](bootstrap.md) - build the platform from empty Incus VMs.
 - [Architecture](architecture.md) - understand the cluster, networking, storage,
   ingress, authentication, and repository layout.
 - [Cluster configuration](configuration.md) - manage shared topology, generated
@@ -14,7 +14,6 @@
 
 ## Platform Layers
 
-- [Proxmox](proxmox.md) - hosts, API authentication, TLS, and networking.
 - [Terraform](terraform.md) - VM provisioning, commands, variables, and state.
 - [Talos](talos.md) - machine configuration, encrypted cluster secrets, and
   lifecycle operations.

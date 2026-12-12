@@ -144,9 +144,15 @@ by the command, and run isolated transport-level restores against that cutoff:
 ```sh
 task volsync:backup
 VERIFY_AS_OF=2026-08-10T20:00:00Z task volsync:verify
-terraform -chdir=terraform destroy
+```
+
+When the old VMs are gone and their Terraform state reflects that, provision
+the replacements:
+
+```sh
 task terraform:plan
-terraform -chdir=terraform apply tfplan
+task terraform:apply HOST=atlas
+task terraform:apply HOST=hades
 CONFIRM_RESTORE=restore-production \
   RESTORE_AS_OF=2026-08-10T20:00:00Z \
   task bootstrap:restore
