@@ -30,6 +30,7 @@ spec:
       defaultDataLocality: best-effort
     defaultSettings:
       defaultReplicaCount: "2"
+      createDefaultDiskLabeledNodes: "true"
       defaultDataLocality: best-effort
       autoSalvage: "true"
       engineReplicaTimeout: "30"

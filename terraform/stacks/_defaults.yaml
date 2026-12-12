@@ -1,0 +1,18 @@
+terraform:
+  provision:
+    workdir:
+      enabled: true
+  backend_type: local
+  vars:
+    incus_remote: lab
+    storage_pool: local
+    installer:
+      path: !include >-
+        ../../config/cluster.yaml '(.TALOS_VERSION | sub("^v"; "")) as $version | "../../../.cache/talos-" + $version + "-metal-amd64.iso"'
+      boot_priority: 1
+    root_disk:
+      bus: virtio-scsi
+      boot_priority: 2
+    vm_config:
+      boot.autostart: "true"
+      security.secureboot: "false"

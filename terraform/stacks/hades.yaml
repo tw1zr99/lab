@@ -1,0 +1,24 @@
+import:
+  - _defaults
+
+components:
+  terraform:
+    talos-02:
+      metadata:
+        component: incus-vm
+        type: !include >-
+          ../../config/nodes.yaml '(.NODE_2.NODE_ENABLED | to_string) as $enabled | {"true": "real", "false": "abstract"}[$enabled]'
+      backend:
+        local:
+          path: ../../../.state/hades.tfstate
+      vars:
+        member: hades
+        bridge: eno1
+        nodes:
+          - name: !include ../../config/cluster.yaml .NODE_2_NAME
+            enabled: !include ../../config/nodes.yaml .NODE_2.NODE_ENABLED
+            ip_address: !include ../../config/cluster.yaml .NODE_2_ADDRESS
+            mac_address: !include ../../config/cluster.yaml .NODE_2_MAC_ADDRESS
+            cpu: 4
+            memory: 6GiB
+            disk: 100GiB

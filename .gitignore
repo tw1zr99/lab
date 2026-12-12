@@ -5,6 +5,12 @@
 **/terraform.tfvars
 **/tfplan
 **/*.tfplan
+**/*.planfile
+**/*.terraform.tfvars.json
+**/terraform.tfstate.d/
+terraform/.workdir/
+terraform/.cache/
+terraform/.state/
 .envrc
 AGENTS.md
 

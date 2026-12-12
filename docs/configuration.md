@@ -8,9 +8,13 @@ It defines:
 - Cluster name, domain, platform versions, Helm chart versions, application
   image tags, API address, and Git source.
 - Gateway, DNS, ingress address, trusted LAN, and network bridge.
-- Proxmox endpoint, datastores, VM sizing, and Talos ISO checksum.
-- External storage, router, DNS, and Proxmox host endpoints.
-- Talos node names, Proxmox placement, VM IDs, addresses, and MAC addresses.
+- Talos release.
+- External storage, router, and DNS endpoints.
+- Talos node names, addresses, and MAC addresses.
+
+`config/nodes.yaml` sets the boolean `NODE_ENABLED` for each node.
+`terraform/stacks/` defines the Incus remote, storage pool, VM sizing, and
+member placement. Atmos reads the shared Talos values from `config/cluster.yaml`.
 
 ## Consumers
 

@@ -1,12 +1,11 @@
 # Homelab
 
-> A reproducible, GitOps-managed Kubernetes platform running across three
-> Proxmox hosts.
+> A reproducible, GitOps-managed Kubernetes platform running on Incus.
 
 | Layer | Stack |
 | --- | --- |
-| Virtualization | Proxmox VE |
-| Provisioning | Terraform |
+| Virtualization | Incus |
+| Provisioning | Atmos and Terraform |
 | Operating system | Talos Linux |
 | Orchestration | Kubernetes and FluxCD |
 | Load balancing | MetalLB |
@@ -22,7 +21,9 @@
 task preflight
 task validate
 task terraform:plan
-terraform -chdir=terraform apply tfplan
+task terraform:apply HOST=atlas
+task terraform:apply HOST=hades
+task talos:disks
 task bootstrap
 ```
 

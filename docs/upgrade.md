@@ -53,7 +53,7 @@ task kubernetes:upgrade
 ```
 
 `talosctl upgrade-k8s` updates the control-plane components and kubelets one
-node at a time. The task connects through `NODE_1_ADDRESS`, but Talos
+node at a time. The task connects through the first enabled node, but Talos
 orchestrates the upgrade across the full cluster. On this three-control-plane
 cluster, expect several minutes per node. Temporary pod restarts and brief
 changes in control-plane availability are normal, but quorum should remain

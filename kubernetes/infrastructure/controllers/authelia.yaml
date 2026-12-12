@@ -55,8 +55,6 @@ data:
             - "openwrt.${CLUSTER_DOMAIN}"
             - "pinchflat.${CLUSTER_DOMAIN}"
             - "prowlarr.${CLUSTER_DOMAIN}"
-            - "pve.${CLUSTER_DOMAIN}"
-            - "pve2.${CLUSTER_DOMAIN}"
             - "radarr.${CLUSTER_DOMAIN}"
             - "shell.${CLUSTER_DOMAIN}"
             - "sonarr.${CLUSTER_DOMAIN}"
