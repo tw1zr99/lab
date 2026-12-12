@@ -34,6 +34,11 @@ nodes:
             - siderolabs/iscsi-tools
             - siderolabs/qemu-guest-agent
             - siderolabs/util-linux-tools
+    patches: &longhorn-disk
+      - |-
+        machine:
+          nodeLabels:
+            node.longhorn.io/create-default-disk: "true"
   - hostname: ${NODE_2_NAME}
     ipAddress: ${NODE_2_ADDRESS}
     controlPlane: true
@@ -53,6 +58,7 @@ nodes:
         vip:
           ip: ${TALOS_API_ADDRESS}
     schematic: *schematic
+    patches: *longhorn-disk
   - hostname: ${NODE_3_NAME}
     ipAddress: ${NODE_3_ADDRESS}
     controlPlane: true
@@ -72,5 +78,10 @@ nodes:
         vip:
           ip: ${TALOS_API_ADDRESS}
     schematic: *schematic
+    patches:
+      - |-
+        machine:
+          nodeTaints:
+            lab.efym.net/control-plane-only: "true:NoSchedule"
 patches:
   - "@./patches/longhorn.yaml"
