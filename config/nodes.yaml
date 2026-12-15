@@ -3,4 +3,4 @@ NODE_1:
 NODE_2:
   NODE_ENABLED: true
 NODE_3:
-  NODE_ENABLED: false
+  NODE_ENABLED: true

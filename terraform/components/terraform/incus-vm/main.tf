@@ -9,6 +9,7 @@ resource "incus_storage_volume" "installer" {
 
   name        = "${local.iso_name}-${each.key}"
   pool        = var.storage_pool
+  remote      = var.incus_remote
   target      = var.member
   source_file = local.iso_path
 
@@ -25,6 +26,7 @@ resource "incus_instance" "vm" {
 
   name     = each.key
   type     = "virtual-machine"
+  remote   = var.incus_remote
   target   = var.member
   profiles = []
 
