@@ -20,8 +20,8 @@ member placement. Atmos reads the shared Talos values from `config/cluster.yaml`
 
 Terraform reads `config/cluster.yaml` directly with `yamldecode`.
 
-Talhelper loads it through its native `--env-file` support and substitutes the
-values in `talos/talconfig.yaml`.
+`talos/render-config.sh` reads it with `config/nodes.yaml` to generate the TOPF
+configuration.
 
 The Taskfile reads individual values with `yq` for Flux bootstrap, Talos
 maintenance commands, and HTTPS verification.

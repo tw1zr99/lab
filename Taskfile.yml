@@ -13,7 +13,6 @@ vars:
   CLUSTER_VARS_FILE: "{{.ROOT_DIR}}/kubernetes/clusters/production/cluster-vars.yaml"
   TERRAFORM_DIR: "{{.ROOT_DIR}}/terraform"
   TALOS_DIR: "{{.ROOT_DIR}}/talos"
-  TALHELPER_ENV_FILE: "{{.ROOT_DIR}}/config/cluster.yaml"
   FLUX_PATH:
     sh: yq -r '.GIT_PATH' {{.CONFIG_FILE}}
   GIT_URL:
@@ -30,7 +29,7 @@ vars:
     sh: yq -r 'load("{{.CONFIG_FILE}}") as $cluster | [to_entries[] | select(.value.NODE_ENABLED == true) | .key as $key | $cluster[$key + "_NAME"]] | join(" ")' "{{.NODE_CONFIG_FILE}}"
   ENABLED_NODE_ADDRESSES:
     sh: yq -r 'load("{{.CONFIG_FILE}}") as $cluster | [to_entries[] | select(.value.NODE_ENABLED == true) | .key as $key | $cluster[$key + "_ADDRESS"]] | join(",")' "{{.NODE_CONFIG_FILE}}"
-  FIRST_ENABLED_NODE: '{{first (splitList " " .ENABLED_NODE_NAMES)}}'
+  FIRST_ENABLED_NODE_ADDRESS: '{{first (splitList "," .ENABLED_NODE_ADDRESSES)}}'
   KUBERNETES_UPGRADE_NODE: '{{first (splitList "," .ENABLED_NODE_ADDRESSES)}}'
   CLUSTER_DOMAIN:
     sh: yq -r '.CLUSTER_DOMAIN' {{.CONFIG_FILE}}
@@ -87,7 +86,7 @@ tasks:
         msg: "mikefarah/yq v4 must be installed"
     cmds:
       - |
-        for command in atmos terraform incus talosctl talhelper sops age kubectl flux task git curl yq; do
+        for command in atmos terraform incus talosctl topf sops age kubectl flux task git curl yq; do
           command -v "$command" >/dev/null || {
             echo "Missing required command: $command" >&2
             exit 1
@@ -234,11 +233,11 @@ tasks:
 
   # --- Talos -----------------------------------------------------------------
   talos:validate:
-    desc: "Validate the declarative Talhelper configuration"
+    desc: "Validate Talos machine configs by rendering them locally"
     dir: "{{.TALOS_DIR}}"
     deps: [config:check]
     cmds:
-      - talhelper validate talconfig --env-file {{.TALHELPER_ENV_FILE}}
+      - sh render-config.sh "{{.CONFIG_FILE}}" "{{.NODE_CONFIG_FILE}}"
 
   talos:secret:
     desc: "Generate Talos secrets once, SOPS-encrypted (run before first genconfig)"
@@ -251,7 +250,8 @@ tasks:
         plaintext="$(mktemp --suffix=.yaml)"
         encrypted="$(mktemp --suffix=.yaml)"
         trap 'rm -f "$plaintext" "$encrypted"' EXIT
-        talhelper gensecret > "$plaintext"
+        umask 077
+        talosctl gen secrets --output-file "$plaintext" --force
         sops --encrypt \
           --filename-override talos/talsecret.sops.yaml \
           "$plaintext" > "$encrypted"
@@ -260,11 +260,12 @@ tasks:
       - test -f {{.TALOS_DIR}}/talsecret.sops.yaml
 
   talos:genconfig:
-    desc: "Render machine configs from talconfig.yaml into clusterconfig/"
+    desc: "Render TOPF machine configs into clusterconfig/"
     dir: "{{.TALOS_DIR}}"
-    deps: [talos:secret, talos:validate]
     cmds:
-      - talhelper genconfig --env-file {{.TALHELPER_ENV_FILE}}
+      - task: config:check
+      - task: talos:secret
+      - sh render-config.sh "{{.CONFIG_FILE}}" "{{.NODE_CONFIG_FILE}}" clusterconfig
 
   talos:disks:
     desc: "List disks on enabled maintenance-mode Talos VMs before installation"
@@ -281,6 +282,7 @@ tasks:
     deps: [talos:genconfig]
     env:
       TARGET_NODE: "{{.NODE}}"
+      INSECURE_FLAG: "{{.INSECURE}}"
     cmds:
       - |
         set -e
@@ -296,8 +298,16 @@ tasks:
           exit 1
         fi
         for node in $nodes; do
-          command="$(talhelper gencommand apply --env-file {{.TALHELPER_ENV_FILE}} --node "$node" --extra-flags "{{.INSECURE}}")"
-          bash -c "$command"
+          address="$(NODE="$node" yq -er '
+            to_entries[] | select(.key | test("^NODE_[0-9]+_NAME$")) |
+            select(.value == strenv(NODE)) | .key | sub("_NAME$", "_ADDRESS")
+          ' "{{.CONFIG_FILE}}")"
+          address="$(ADDRESS_KEY="$address" yq -er '.[strenv(ADDRESS_KEY)]' "{{.CONFIG_FILE}}")"
+          if [ "$INSECURE_FLAG" = "--insecure" ]; then
+            talosctl apply-config --nodes "$address" --file "clusterconfig/$node.yaml" --insecure
+          else
+            talosctl apply-config --nodes "$address" --endpoints "$address" --file "clusterconfig/$node.yaml"
+          fi
         done
 
   talos:health:
@@ -314,10 +324,10 @@ tasks:
     dir: "{{.TALOS_DIR}}"
     deps: [talos:genconfig]
     preconditions:
-      - sh: test -n "{{.FIRST_ENABLED_NODE}}"
+      - sh: test -n "{{.FIRST_ENABLED_NODE_ADDRESS}}"
         msg: "Enable a Talos node in config/nodes.yaml."
     cmds:
-      - talhelper gencommand kubeconfig --env-file {{.TALHELPER_ENV_FILE}} --node "{{.FIRST_ENABLED_NODE}}" --extra-flags "{{.ROOT_DIR}} --force" | bash
+      - talosctl kubeconfig "{{.ROOT_DIR}}/kubeconfig" --nodes "{{.FIRST_ENABLED_NODE_ADDRESS}}" --endpoints "{{.FIRST_ENABLED_NODE_ADDRESS}}" --force
 
   talos:bootstrap:
     desc: "First-time bring-up: apply configs, bootstrap etcd, fetch kubeconfig"
@@ -328,7 +338,7 @@ tasks:
       # Installation reboots each node before etcd becomes bootstrap-ready.
       - |
         for attempt in $(seq 1 30); do
-          if talhelper gencommand bootstrap --env-file {{.TALHELPER_ENV_FILE}} --node "{{.FIRST_ENABLED_NODE}}" | bash; then
+          if talosctl bootstrap --nodes "{{.FIRST_ENABLED_NODE_ADDRESS}}" --endpoints "{{.FIRST_ENABLED_NODE_ADDRESS}}"; then
             break
           fi
           if [ "$attempt" -eq 30 ]; then

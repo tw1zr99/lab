@@ -19,8 +19,8 @@ state handling.
 
 ## Talos
 
-Talos Linux provides the immutable Kubernetes operating system. Talhelper
-renders machine configuration from `talos/talconfig.yaml` using encrypted
+Talos Linux provides the immutable Kubernetes operating system. TOPF
+renders machine configuration from `talos/control-plane/` using encrypted
 cluster secrets from `talos/talsecret.sops.yaml`.
 
 Node addresses, the Kubernetes API VIP, and platform versions are defined in
@@ -99,7 +99,7 @@ Terraform state remain outside Git.
 │   ├── apps/                           # Application manifests
 │   ├── clusters/production/            # Flux cluster entrypoint
 │   └── infrastructure/                 # Controllers and shared configuration
-├── talos/                              # Talhelper source and encrypted secrets
+├── talos/                              # TOPF patches and encrypted secrets
 ├── terraform/                          # Atmos project
 │   ├── components/terraform/incus-vm/  # Shared Incus VM component
 │   └── stacks/                         # One stack per Incus host
@@ -113,6 +113,6 @@ Deployment, Service, IngressRoute, storage, and encrypted Secret resources.
 ## Cluster Configuration
 
 `config/cluster.yaml` is the source of truth for topology, versions, domains,
-and network endpoints. Terraform reads it directly, Talhelper loads it through
-native environment-file substitution, and `task config:render` generates the
+and network endpoints. Terraform reads it directly, `talos/render-config.sh`
+passes it to TOPF, and `task config:render` generates the
 Flux substitution ConfigMap with `yq`.

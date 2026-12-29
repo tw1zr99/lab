@@ -11,7 +11,7 @@ version comes only from `KUBERNETES_VERSION` in `config/cluster.yaml`.
   `config/cluster.yaml`.
 - `talos/clusterconfig/talosconfig` and the repository-local `kubeconfig` must
   exist and provide access to all three nodes.
-- `mikefarah/yq` v4, `talosctl`, `talhelper`, and `kubectl` must be installed.
+- `mikefarah/yq` v4, `talosctl`, `topf`, and `kubectl` must be installed.
 - Review Kubernetes and Talos release notes for version-specific requirements.
   Upgrade one Kubernetes minor version at a time.
 
@@ -93,8 +93,7 @@ remaining work. Do not change the target version during recovery. If the API is
 temporarily unavailable, use Talos directly to confirm etcd and node health:
 
 ```sh
-cd talos
-talhelper gencommand health --env-file ../config/cluster.yaml | bash
+task talos:health
 ```
 
 If credentials are stale, refresh generated access without rotating cluster
