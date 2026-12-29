@@ -1,5 +1,11 @@
 # Kubernetes Upgrade
 
+## Talos image rollout
+
+Use `task talos:upgrade HOST=atlas` to upgrade the Talos VM on `atlas`.
+The task uses the installer from the rendered config and checks Kubernetes
+and etcd before and after the reboot. Run it separately for each host.
+
 Kubernetes upgrades are performed by Talos and are intentionally separate from
 Talos OS, Flux, Helm chart, and application upgrades. The target Kubernetes
 version comes only from `KUBERNETES_VERSION` in `config/cluster.yaml`.

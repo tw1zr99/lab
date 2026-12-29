@@ -319,6 +319,19 @@ tasks:
         : "${nodes:?No Talos nodes are enabled.}"
         talosctl health --endpoints "$nodes" --nodes "${nodes%%,*}" --control-plane-nodes "$nodes"
 
+  talos:upgrade:
+    desc: "Upgrade Talos on one Incus host (requires HOST)"
+    dir: "{{.ROOT_DIR}}"
+    env:
+      INCUS_HOST: "{{.HOST}}"
+    preconditions:
+      - sh: test -n "$INCUS_HOST"
+        msg: "Set HOST to the Incus stack you want to upgrade."
+      - sh: command -v flock >/dev/null
+        msg: "Install flock (util-linux) to serialize Talos upgrades."
+    cmds:
+      - flock -n -E 75 talos sh talos/upgrade.sh "$INCUS_HOST" "{{.ENABLED_NODE_ADDRESSES}}" "{{.ENABLED_NODE_NAMES}}"
+
   talos:kubeconfig:
     desc: "Refresh the repository-local kubeconfig from Talos configuration"
     dir: "{{.TALOS_DIR}}"
