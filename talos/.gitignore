@@ -1,4 +1,5 @@
-# talhelper renders plaintext machine configs (contain secrets) here.
+# Rendered machine configs and talosconfig contain secrets.
 clusterconfig/
+.topf.*.yaml
 # talsecret is committed ONLY in its SOPS-encrypted form; ignore any plaintext.
 talsecret.yaml

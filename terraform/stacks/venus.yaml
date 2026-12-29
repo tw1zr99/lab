@@ -13,7 +13,7 @@ components:
           path: ../../../.state/venus.tfstate
       vars:
         member: venus
-        bridge: eno1
+        bridge: lan0
         nodes:
           - name: !include ../../config/cluster.yaml .NODE_3_NAME
             enabled: !include ../../config/nodes.yaml .NODE_3.NODE_ENABLED

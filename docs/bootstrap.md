@@ -49,7 +49,7 @@ Install these commands:
 
 - Atmos `1.235.1`, Terraform `>= 1.9.0`, and the Incus CLI
 - `talosctl` matching `TALOS_VERSION` in `config/cluster.yaml`
-- `talhelper` `v3.1.16` or newer
+- [TOPF `v0.7.0`](https://github.com/postfinance/topf/releases/tag/v0.7.0)
 - `mikefarah/yq` `v4`, `sops`, `age`, `kubectl`, `flux`, `go-task`, `git`, `curl`,
   and `direnv`
 
@@ -78,7 +78,7 @@ Run all static checks before provisioning:
 task validate
 ```
 
-This initializes and validates Terraform, validates the Talhelper
+This initializes and validates Terraform, validates the TOPF-generated
 configuration, and renders these actual Kustomize roots:
 
 - `kubernetes/infrastructure/controllers`

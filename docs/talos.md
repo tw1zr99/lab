@@ -2,14 +2,15 @@
 
 Declarative OS + Kubernetes for VMs distributed across the Incus
 cluster, managed with
-[talhelper](https://budimanjojo.github.io/talhelper/). Git is the source of
+[TOPF](https://github.com/postfinance/topf) and `talosctl`. Git is the source of
 truth; nothing is configured by hand on the nodes.
 
 ## Files
 
-- `config/cluster.yaml` — source of truth for topology and versions.
-- `talos/talconfig.yaml` — Talhelper template populated from the cluster config.
-- `talos/patches/longhorn.yaml` — `rshared` bind mount for `/var/lib/longhorn`.
+- `config/cluster.yaml` and `config/nodes.yaml` — topology, versions, and enabled nodes.
+- `talos/render-config.sh` — generates a temporary TOPF config from those files.
+- `talos/control-plane/` — machine patches, including the Longhorn mount.
+- `talos/schematic.yaml` — extensions for the Talos Image Factory installer.
 - `talos/talsecret.sops.yaml` — cluster PKI/secrets, **committed only SOPS-encrypted**.
 - `talos/clusterconfig/` — rendered machine configs + `talosconfig`. Git-ignored
   (plaintext secrets); regenerate any time with `task talos:genconfig`.
@@ -25,16 +26,9 @@ truth; nothing is configured by hand on the nodes.
 ## Requirements
 
 - `talosctl` matching `TALOS_VERSION` in `config/cluster.yaml`
-- `talhelper` `v3.1.16` or newer
+- [TOPF `v0.7.0`](https://github.com/postfinance/topf/releases/tag/v0.7.0) for Talos v1.15.0
 - `go-task`, `sops`, and `age`
 - The age private identity exported as `SOPS_AGE_KEY` from the ignored `.envrc`
-
-Talhelper does not expose a version command. For Go-built packages, inspect its
-embedded module version with:
-
-```sh
-go version -m "$(command -v talhelper)"
-```
 
 ## First bootstrap
 
@@ -51,21 +45,18 @@ generates the cluster PKI once and encrypts it with the age recipient in
 `.sops.yaml`. Commit only the encrypted `talsecret.sops.yaml`; never commit the
 generated `clusterconfig/` directory.
 
-`talos:genconfig` decrypts the SOPS file in memory and renders one machine
-configuration per node plus `talosconfig` under the ignored `clusterconfig/`
-directory. The Talos phase applies those configurations with `--insecure`,
+`talos:genconfig` uses TOPF to render and validate one machine config per
+enabled node. It writes those configs and `talosconfig` under the ignored
+`clusterconfig/` directory. The Talos phase applies those configurations with `--insecure`,
 waits up to five minutes for the post-install reboot, bootstraps etcd once,
 writes `kubeconfig` at the repository root, and waits for cluster health. The
 remaining bootstrap phases install Flux, wait for GitOps convergence, and
 verify the cluster.
 
-To inspect the generated Talos commands without executing them:
+To validate the machine configs without applying them or contacting the nodes:
 
 ```sh
-cd talos
-talhelper gencommand apply --env-file ../config/cluster.yaml --extra-flags "--insecure"
-talhelper gencommand bootstrap --env-file ../config/cluster.yaml
-talhelper gencommand kubeconfig --env-file ../config/cluster.yaml --extra-flags "../ --force"
+task talos:validate
 ```
 
 For later declarative machine-configuration changes, keep the existing
