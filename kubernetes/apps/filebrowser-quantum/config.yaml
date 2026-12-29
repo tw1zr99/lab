@@ -1,0 +1,14 @@
+http:
+  port: 80
+server:
+  database:
+    path: /home/filebrowser/data/database.sqlite
+  cacheDir: /home/filebrowser/data/tmp
+  sources:
+    - path: /srv
+      config:
+        defaultEnabled: true
+auth:
+  methods:
+    password:
+      adminUsername: admin
