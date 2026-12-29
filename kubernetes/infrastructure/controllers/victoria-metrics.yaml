@@ -56,9 +56,6 @@ spec:
         runAsGroup: 65534
         runAsNonRoot: true
         runAsUser: 65534
-      service:
-        labels:
-          headlamp-prometheus: "true"
       scrape:
         enabled: true
         config:
