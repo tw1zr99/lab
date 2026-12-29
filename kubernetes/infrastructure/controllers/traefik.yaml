@@ -67,9 +67,10 @@ spec:
         publishedService:
           enabled: false
     service:
-      type: LoadBalancer
-      loadBalancerIP: "${INGRESS_ADDRESS}"
       annotations:
         metallb.io/address-pool: ingress
+      spec:
+        type: LoadBalancer
+        loadBalancerIP: "${INGRESS_ADDRESS}"
     rbac:
       enabled: true
