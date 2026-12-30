@@ -40,13 +40,16 @@ spec:
           - -c
           - |
             mkdir -p /config/wireguard
-            cp /wireguard/wg0.conf /config/wireguard/wg0.conf
+            cp /wireguard/wg0.conf /config/wireguard/wg0.conf &&
+            chown 1000:1000 /qui-config
         volumeMounts:
           - name: qbittorrent-data
             mountPath: /config
           - name: qbittorrent-wg0
             mountPath: /wireguard
             readOnly: true
+          - name: qui-data
+            mountPath: /qui-config
       containers:
       - name: qbittorrent
         image: ghcr.io/hotio/qbittorrent:${QBITTORRENT_IMAGE_TAG}
@@ -79,6 +82,51 @@ spec:
           mountPath: /config
         - name: qbittorrent-downloads
           mountPath: /downloads
+      - name: qui
+        image: ghcr.io/autobrr/qui:${QUI_IMAGE_TAG}
+        imagePullPolicy: Always
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        ports:
+        - containerPort: 7476
+          name: qui
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: qui
+        env:
+        - name: TZ
+          value: "Europe/London"
+        - name: QUI__OIDC_ENABLED
+          value: "true"
+        - name: QUI__OIDC_ISSUER
+          value: https://login.${CLUSTER_DOMAIN}
+        - name: QUI__OIDC_CLIENT_ID
+          value: qui
+        - name: QUI__OIDC_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: qbittorrent
+              key: QUI_CLIENT_SECRET
+        - name: QUI__OIDC_REDIRECT_URL
+          value: https://dl.${CLUSTER_DOMAIN}/api/auth/oidc/callback
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          privileged: false
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+        volumeMounts:
+        - name: qui-data
+          mountPath: /config
       volumes:
       - name: qbittorrent-data
         persistentVolumeClaim:
@@ -86,6 +134,9 @@ spec:
       - name: qbittorrent-downloads
         persistentVolumeClaim:
           claimName: qbittorrent-downloads
+      - name: qui-data
+        persistentVolumeClaim:
+          claimName: qui-data
       - name: qbittorrent-wg0
         secret:
           secretName: qbittorrent
