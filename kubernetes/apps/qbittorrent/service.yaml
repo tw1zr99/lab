@@ -11,3 +11,7 @@ spec:
     port: 8080
     targetPort: 8080
     protocol: TCP
+  - name: qui
+    port: 7476
+    targetPort: qui
+    protocol: TCP

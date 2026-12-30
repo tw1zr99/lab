@@ -16,6 +16,6 @@ spec:
           namespace: authelia
       services:
         - name: qbittorrent
-          port: 8080
+          port: 7476
   tls:
     secretName: efym-net-tls
