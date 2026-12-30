@@ -7,6 +7,8 @@ metadata:
     app: radarr
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: radarr
@@ -34,6 +36,10 @@ spec:
         env:
         - name: TZ
           value: "Europe/London"
+        - name: PUID
+          value: "1000"
+        - name: PGID
+          value: "1000"
         securityContext:
           privileged: false
         volumeMounts:
