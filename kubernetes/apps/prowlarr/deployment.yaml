@@ -7,6 +7,8 @@ metadata:
     app: prowlarr
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: prowlarr
@@ -34,6 +36,8 @@ spec:
         env:
         - name: TZ
           value: "Europe/London"
+        - name: PROWLARR__AUTH__METHOD
+          value: External
         securityContext:
           privileged: false
         volumeMounts:
