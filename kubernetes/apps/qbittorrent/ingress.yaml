@@ -11,9 +11,6 @@ spec:
   routes:
     - match: Host(`dl.${CLUSTER_DOMAIN}`)
       kind: Rule
-      middlewares:
-        - name: authelia
-          namespace: authelia
       services:
         - name: qbittorrent
           port: 7476
