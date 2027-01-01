@@ -9,3 +9,8 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+configMapGenerator:
+  - name: qbittorrent-network
+    files:
+      - wg0-post.sh
+      - qui-resolv.conf

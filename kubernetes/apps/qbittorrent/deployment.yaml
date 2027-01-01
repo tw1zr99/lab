@@ -17,13 +17,12 @@ spec:
       labels:
         app: qbittorrent
     spec:
-      securityContext:
-        # sysctls:
-        #   - name: net.ipv4.conf.all.src_valid_mark
-        #     value: "1"
-        #   - name: net.ipv6.conf.all.disable_ipv6
-        #     value: "1"
+      runtimeClassName: qbittorrent-vpn
       enableServiceLinks: true
+      hostAliases:
+        - ip: "${INGRESS_ADDRESS}"
+          hostnames:
+            - login.${CLUSTER_DOMAIN}
       initContainers:
       - name: init-config
         image: alpine:${ALPINE_IMAGE_TAG}
@@ -39,14 +38,21 @@ spec:
           - sh
           - -c
           - |
+            set -eu
+            umask 077
             mkdir -p /config/wireguard
-            cp /wireguard/wg0.conf /config/wireguard/wg0.conf &&
+            cp /wireguard/wg0.conf /config/wireguard/wg0.conf
+            chmod 600 /config/wireguard/wg0.conf
+            cp /network/wg0-post.sh /config/wireguard/wg0-post.sh
             chown 1000:1000 /qui-config
         volumeMounts:
           - name: qbittorrent-data
             mountPath: /config
           - name: qbittorrent-wg0
             mountPath: /wireguard
+            readOnly: true
+          - name: qbittorrent-network
+            mountPath: /network
             readOnly: true
           - name: qui-data
             mountPath: /qui-config
@@ -64,24 +70,46 @@ spec:
         ports:
         - containerPort: 8080
           name: http
+        readinessProbe:
+          tcpSocket:
+            port: http
         env:
         - name: TZ
           value: "Europe/London"
         - name: VPN_ENABLED
+          value: "true"
+        - name: VPN_PROVIDER
+          value: generic
+        - name: VPN_AUTO_PORT_FORWARD
           value: "false"
         - name: VPN_LAN_NETWORK
           value: "${TRUSTED_LAN_CIDR}"
         - name: VPN_LAN_LEAK_ENABLED
           value: "false"
+        - name: VPN_EXPOSE_PORTS_ON_LAN
+          value: 7476/tcp
+        - name: VPN_NAMESERVERS
+          value: wg
         - name: VPN_CONF
           value: "wg0"
+        - name: CLUSTER_POD_CIDR
+          value: 10.244.0.0/16
+        - name: INGRESS_ADDRESS
+          value: "${INGRESS_ADDRESS}"
         - name: PRIVOXY_ENABLED
           value: "false"
+        securityContext:
+          capabilities:
+            add:
+              - NET_ADMIN
         volumeMounts:
         - name: qbittorrent-data
           mountPath: /config
         - name: qbittorrent-downloads
           mountPath: /downloads
+        - name: qbittorrent-network
+          mountPath: /network
+          readOnly: true
       - name: qui
         image: ghcr.io/autobrr/qui:${QUI_IMAGE_TAG}
         imagePullPolicy: Always
@@ -127,6 +155,10 @@ spec:
         volumeMounts:
         - name: qui-data
           mountPath: /config
+        - name: qbittorrent-network
+          mountPath: /etc/resolv.conf
+          subPath: qui-resolv.conf
+          readOnly: true
       volumes:
       - name: qbittorrent-data
         persistentVolumeClaim:
@@ -143,3 +175,6 @@ spec:
           items:
             - key: wg0.conf
               path: wg0.conf
+      - name: qbittorrent-network
+        configMap:
+          name: qbittorrent-network
