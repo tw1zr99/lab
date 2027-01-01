@@ -1,0 +1,87 @@
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: qbittorrent-vpn
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, replicasets]
+        scope: Namespaced
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+        scope: Namespaced
+  matchConditions:
+    - name: uses-qbittorrent-vpn
+      expression: >-
+        request.kind.kind == 'Pod'
+        ? has(dyn(object).spec.runtimeClassName) && dyn(object).spec.runtimeClassName == 'qbittorrent-vpn'
+        : has(dyn(object).spec.template.spec.runtimeClassName) &&
+          dyn(object).spec.template.spec.runtimeClassName == 'qbittorrent-vpn'
+  variables:
+    - name: podSpec
+      expression: "request.kind.kind == 'Pod' ? dyn(object).spec : dyn(object).spec.template.spec"
+  validations:
+    - expression: "request.namespace == 'default'"
+      message: The qbittorrent-vpn RuntimeClass is only for qBittorrent in the default namespace.
+    - expression: >-
+        request.kind.kind != 'Deployment' || object.metadata.name == 'qbittorrent'
+      message: Only the qbittorrent Deployment can use this RuntimeClass.
+    - expression: >-
+        request.kind.kind != 'ReplicaSet' ||
+        (request.userInfo.username == 'system:serviceaccount:kube-system:deployment-controller' &&
+         has(object.metadata.ownerReferences) &&
+         object.metadata.ownerReferences.exists(owner,
+           owner.apiVersion == 'apps/v1' && owner.kind == 'Deployment' &&
+           owner.name == 'qbittorrent' && has(owner.controller) && owner.controller))
+      message: Only ReplicaSets managed by the qbittorrent Deployment can use this RuntimeClass.
+    - expression: >-
+        request.kind.kind != 'Pod' ||
+        ((!has(request.subResource) || request.subResource == '') &&
+         (request.operation != 'CREATE' ||
+          request.userInfo.username == 'system:serviceaccount:kube-system:replicaset-controller') &&
+         has(object.metadata.ownerReferences) &&
+         object.metadata.ownerReferences.exists(owner,
+           owner.apiVersion == 'apps/v1' && owner.kind == 'ReplicaSet' &&
+           owner.name.matches('^qbittorrent-[a-z0-9]+$') && has(owner.controller) && owner.controller))
+      message: Only Pods managed by the qbittorrent ReplicaSet can use this RuntimeClass.
+    - expression: >-
+        (!has(variables.podSpec.hostNetwork) || !variables.podSpec.hostNetwork) &&
+        (!has(variables.podSpec.hostPID) || !variables.podSpec.hostPID) &&
+        (!has(variables.podSpec.hostIPC) || !variables.podSpec.hostIPC) &&
+        (!has(variables.podSpec.volumes) ||
+         variables.podSpec.volumes.all(volume, !has(volume.hostPath)))
+      message: The qBittorrent VPN cannot use host namespaces or hostPath volumes.
+    - expression: >-
+        variables.podSpec.containers.all(container,
+          !has(container.securityContext) ||
+          ((!has(container.securityContext.privileged) || !container.securityContext.privileged) &&
+           (!has(container.securityContext.capabilities) || !has(container.securityContext.capabilities.add) ||
+            (container.name == 'qbittorrent' && container.securityContext.capabilities.add == ['NET_ADMIN'])))) &&
+        (!has(variables.podSpec.initContainers) ||
+         variables.podSpec.initContainers.all(container,
+           !has(container.securityContext) ||
+           ((!has(container.securityContext.privileged) || !container.securityContext.privileged) &&
+            (!has(container.securityContext.capabilities) || !has(container.securityContext.capabilities.add) ||
+             size(container.securityContext.capabilities.add) == 0))))
+      message: Only the qBittorrent container can add NET_ADMIN, and no container can run privileged.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: qbittorrent-vpn
+spec:
+  policyName: qbittorrent-vpn
+  validationActions: [Deny]
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: qbittorrent-vpn
+handler: runc

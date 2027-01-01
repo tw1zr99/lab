@@ -8,6 +8,7 @@ resources:
   - snapshot-class.yaml
   - middleware.yaml
   - ingress.yaml
+  - qbittorrent-vpn.yaml
   - hosts/adguard.yaml
   - hosts/openwrt.yaml
   - hosts/truenas.yaml
