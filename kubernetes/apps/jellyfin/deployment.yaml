@@ -21,6 +21,47 @@ spec:
         # runAsGroup: 0
         supplementalGroups:
           - 105
+      initContainers:
+      - name: install-sso
+        image: alpine:${ALPINE_IMAGE_TAG}
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+        command:
+          - sh
+          - -ec
+          - |
+            plugins=/config/data/plugins
+            version=6.4.0.0
+            plugin="$plugins/SSO-Auth_$version"
+            settings="$plugins/configurations/SSO-Auth.xml"
+            mkdir -p "$plugins/configurations"
+
+            if [ ! -f "$plugin/SSO-Auth.dll" ]; then
+              stage=$(mktemp -d "$plugins/.sso-install.XXXXXXXX")
+              trap 'rm -rf -- "$stage"' EXIT
+              wget -q -O "$stage/plugin.zip" "https://github.com/MaxRink/jellyfin-plugin-sso/releases/download/v$version/sso-auth_$version.zip"
+              printf '%s  %s\n' f5dca54f6d5a4962c8de0aedf416d8e31a4204371955afa1349abbc5c7e65428 "$stage/plugin.zip" | sha256sum -c -
+              unzip -q "$stage/plugin.zip" -d "$stage/plugin"
+              test -f "$stage/plugin/SSO-Auth.dll"
+              chown -R 911:911 "$stage/plugin"
+              mv -T "$stage/plugin" "$plugin"
+            fi
+
+            if [ ! -e "$settings" ]; then
+              install -o 911 -g 911 -m 0600 /sso/SSO-Auth.xml "$settings.new"
+              mv -T "$settings.new" "$settings"
+            fi
+        volumeMounts:
+          - name: jellyfin-data
+            mountPath: /config
+          - name: jellyfin-sso
+            mountPath: /sso
+            readOnly: true
       containers:
       - name: jellyfin
         image: linuxserver/jellyfin:${JELLYFIN_IMAGE_TAG}
@@ -42,6 +83,11 @@ spec:
           value: "iHD"
         - name: VAAPI_DEVICE
           value: "/dev/dri/renderD128"
+        - name: JELLYFIN_SSO_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: jellyfin
+              key: JELLYFIN_SSO_CLIENT_SECRET
         # - name: PUID
         #   value: "1000"
         # - name: PGID
@@ -56,6 +102,9 @@ spec:
         - name: jellyfin-channels
           mountPath: /data/channels
       volumes:
+      - name: jellyfin-sso
+        configMap:
+          name: jellyfin-sso
       - name: jellyfin-data
         persistentVolumeClaim:
           claimName: jellyfin-data
