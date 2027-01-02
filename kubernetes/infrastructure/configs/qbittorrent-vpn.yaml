@@ -63,14 +63,16 @@ spec:
           !has(container.securityContext) ||
           ((!has(container.securityContext.privileged) || !container.securityContext.privileged) &&
            (!has(container.securityContext.capabilities) || !has(container.securityContext.capabilities.add) ||
-            (container.name == 'qbittorrent' && container.securityContext.capabilities.add == ['NET_ADMIN'])))) &&
+            size(container.securityContext.capabilities.add) == 0))) &&
         (!has(variables.podSpec.initContainers) ||
          variables.podSpec.initContainers.all(container,
            !has(container.securityContext) ||
            ((!has(container.securityContext.privileged) || !container.securityContext.privileged) &&
             (!has(container.securityContext.capabilities) || !has(container.securityContext.capabilities.add) ||
-             size(container.securityContext.capabilities.add) == 0))))
-      message: Only the qBittorrent container can add NET_ADMIN, and no container can run privileged.
+             size(container.securityContext.capabilities.add) == 0 ||
+             (container.name == 'gluetun' && has(container.restartPolicy) &&
+              container.restartPolicy == 'Always' && container.securityContext.capabilities.add == ['NET_ADMIN'])))))
+      message: Only the Gluetun native sidecar can add NET_ADMIN, and no container can run privileged.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
