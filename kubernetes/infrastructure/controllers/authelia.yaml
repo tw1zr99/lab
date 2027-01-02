@@ -126,6 +126,24 @@ data:
             userinfo_signed_response_alg: none
             token_endpoint_auth_method: client_secret_post
 
+          - client_id: jellyfin-sso
+            client_name: Jellyfin SSO
+            client_secret: $${JELLYFIN_SSO_CLIENT_SECRET}
+            public: false
+            authorization_policy: one_factor
+            require_pkce: true
+            pkce_challenge_method: S256
+            redirect_uris:
+              - https://tv.${CLUSTER_DOMAIN}/sso/OID/redirect/authelia
+            scopes:
+              - openid
+              - profile
+              - groups
+            consent_mode: implicit
+            claims_policy: legacy
+            userinfo_signed_response_alg: none
+            token_endpoint_auth_method: client_secret_post
+
           - client_id: karakeep
             client_name: Karakeep
             client_secret: $${KARAKEEP_CLIENT_SECRET}
@@ -309,6 +327,11 @@ spec:
               secretKeyRef:
                 name: authelia
                 key: JELLYFIN_CLIENT_SECRET
+          - name: JELLYFIN_SSO_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: authelia
+                key: JELLYFIN_SSO_CLIENT_SECRET
           - name: KARAKEEP_CLIENT_SECRET
             valueFrom:
               secretKeyRef:

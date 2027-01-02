@@ -8,3 +8,8 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+  - secret.yaml
+configMapGenerator:
+  - name: jellyfin-sso
+    files:
+      - SSO-Auth.xml

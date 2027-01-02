@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PluginConfiguration>
+  <SamlConfigs />
+  <OidConfigs>
+    <item>
+      <key><string>authelia</string></key>
+      <value>
+        <PluginConfiguration>
+          <OidEndpoint>https://login.${CLUSTER_DOMAIN}</OidEndpoint>
+          <OidClientId>jellyfin-sso</OidClientId>
+          <OidSecretEnvironmentVariable>JELLYFIN_SSO_CLIENT_SECRET</OidSecretEnvironmentVariable>
+          <Enabled>true</Enabled>
+          <EnableAuthorization>false</EnableAuthorization>
+          <DisableUsernameAccountAdoption>true</DisableUsernameAccountAdoption>
+          <Roles><string>admins</string></Roles>
+          <RoleClaim>groups</RoleClaim>
+          <OidScopes><string>groups</string></OidScopes>
+          <DefaultUsernameClaim>preferred_username</DefaultUsernameClaim>
+          <DisablePushedAuthorization>true</DisablePushedAuthorization>
+          <SchemeOverride>https</SchemeOverride>
+        </PluginConfiguration>
+      </value>
+    </item>
+  </OidConfigs>
+</PluginConfiguration>

@@ -14,8 +14,8 @@ volume identities from the original cluster.
 - The CSI snapshot controller and snapshot CRDs are installed by the
   `snapshot-controller` HelmRelease, using the upstream version bundled with
   Longhorn.
-- Every application PVC using the Longhorn storage class has a separate Restic
-  repository below the bucket prefix `volsync/<pvc-name>`.
+- Each protected Longhorn PVC has a separate Restic repository below the bucket
+  prefix `volsync/<pvc-name>`.
 - The bucket-scoped B2 key and unique per-repository passwords are maintained in
   the single SOPS-encrypted `kubernetes/backup-credentials/secret.yaml` catalog.
   Flux substitutes them into the runtime repository Secrets after the credential
@@ -29,23 +29,28 @@ volume identities from the original cluster.
   quiesce application databases; service-specific restore checks remain part of
   recovery validation.
 
-| UTC | PVC |
-| --- | --- |
-| 00:00 | `meilisearch-data` |
-| 00:20 | `karakeep-data` |
+| UTC   | PVC                          |
+| ----- | ---------------------------- |
+| 00:00 | `meilisearch-data`           |
+| 00:20 | `karakeep-data`              |
 | 00:40 | `filebrowser-quantum-config` |
-| 01:00 | `qbittorrent-data` |
-| 01:20 | `jellyfin-data` |
-| 01:40 | `prowlarr-data` |
-| 02:00 | `sonarr-data` |
-| 02:20 | `radarr-data` |
+| 01:00 | `qbittorrent-config`         |
+| 01:20 | `jellyfin-data`              |
+| 01:40 | `prowlarr-data`              |
+| 02:00 | `sonarr-data`                |
+| 02:20 | `radarr-data`                |
+
+The qBittorrent backup job still uses the name `qbittorrent-data`. It backs up
+the `qbittorrent-config` claim to `volsync/qbittorrent-config`. The `qui-data`
+claim has no VolSync backup. See the [media stack runbook](media-stack.md#backup-and-recovery)
+for the steps to reconnect qui after a restore.
 
 Static NFS claims are not copied by VolSync. Their data remains on the external
 TrueNAS datasets when Terraform replaces the Talos VMs.
 
 The operator-generated Prometheus and Alertmanager PVCs are intentionally not
 included. A full VM rebuild loses up to three days of metrics history and active
-Alertmanager state; application data and configuration remain protected.
+Alertmanager state. The schedule lists the protected application volumes.
 
 ## Add a Protected PVC
 

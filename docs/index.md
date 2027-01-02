@@ -11,6 +11,8 @@
   Talos-managed Kubernetes upgrade.
 - [Backup and restore](backup-restore.md) - VolSync backups, isolated restore
   testing, and fresh-cluster recovery.
+- [Media stack](media-stack.md) - Sonarr, Radarr, Prowlarr, qBittorrent, Gluetun,
+  and qui setup and recovery.
 
 ## Platform Layers
 
