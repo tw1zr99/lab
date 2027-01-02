@@ -24,6 +24,54 @@ spec:
           hostnames:
             - login.${CLUSTER_DOMAIN}
       initContainers:
+      - name: gluetun
+        image: ghcr.io/qdm12/gluetun:${GLUETUN_IMAGE_TAG}
+        imagePullPolicy: Always
+        restartPolicy: Always
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        startupProbe:
+          exec:
+            command:
+              - /gluetun-entrypoint
+              - healthcheck
+          periodSeconds: 5
+          failureThreshold: 24
+        env:
+        - name: VPN_SERVICE_PROVIDER
+          value: custom
+        - name: VPN_TYPE
+          value: wireguard
+        - name: VPN_INTERFACE
+          value: wg0
+        - name: WIREGUARD_IMPLEMENTATION
+          value: kernelspace
+        - name: WIREGUARD_ALLOWED_IPS
+          value: 0.0.0.0/0,::/0
+        - name: FIREWALL
+          value: "on"
+        - name: FIREWALL_INPUT_PORTS
+          value: "8080,7476"
+        - name: FIREWALL_OUTBOUND_SUBNETS
+          value: "10.244.0.0/16,10.96.0.10/32,${INGRESS_ADDRESS}/32"
+        - name: HTTP_CONTROL_SERVER_ADDRESS
+          value: 127.0.0.1:8000
+        - name: VERSION_INFORMATION
+          value: "off"
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            add:
+              - NET_ADMIN
+        volumeMounts:
+          - name: qbittorrent-wg0
+            mountPath: /gluetun/wireguard
+            readOnly: true
       - name: init-config
         image: alpine:${ALPINE_IMAGE_TAG}
         imagePullPolicy: Always
@@ -37,23 +85,8 @@ spec:
         command:
           - sh
           - -c
-          - |
-            set -eu
-            umask 077
-            mkdir -p /config/wireguard
-            cp /wireguard/wg0.conf /config/wireguard/wg0.conf
-            chmod 600 /config/wireguard/wg0.conf
-            cp /network/wg0-post.sh /config/wireguard/wg0-post.sh
-            chown 1000:1000 /qui-config
+          - chown 1000:1000 /qui-config
         volumeMounts:
-          - name: qbittorrent-data
-            mountPath: /config
-          - name: qbittorrent-wg0
-            mountPath: /wireguard
-            readOnly: true
-          - name: qbittorrent-network
-            mountPath: /network
-            readOnly: true
           - name: qui-data
             mountPath: /qui-config
       containers:
@@ -77,39 +110,12 @@ spec:
         - name: TZ
           value: "Europe/London"
         - name: VPN_ENABLED
-          value: "true"
-        - name: VPN_PROVIDER
-          value: generic
-        - name: VPN_AUTO_PORT_FORWARD
           value: "false"
-        - name: VPN_LAN_NETWORK
-          value: "${TRUSTED_LAN_CIDR}"
-        - name: VPN_LAN_LEAK_ENABLED
-          value: "false"
-        - name: VPN_EXPOSE_PORTS_ON_LAN
-          value: 7476/tcp
-        - name: VPN_NAMESERVERS
-          value: wg
-        - name: VPN_CONF
-          value: "wg0"
-        - name: CLUSTER_POD_CIDR
-          value: 10.244.0.0/16
-        - name: INGRESS_ADDRESS
-          value: "${INGRESS_ADDRESS}"
-        - name: PRIVOXY_ENABLED
-          value: "false"
-        securityContext:
-          capabilities:
-            add:
-              - NET_ADMIN
         volumeMounts:
         - name: qbittorrent-data
           mountPath: /config
         - name: qbittorrent-downloads
           mountPath: /downloads
-        - name: qbittorrent-network
-          mountPath: /network
-          readOnly: true
       - name: qui
         image: ghcr.io/autobrr/qui:${QUI_IMAGE_TAG}
         imagePullPolicy: Always
@@ -172,6 +178,7 @@ spec:
       - name: qbittorrent-wg0
         secret:
           secretName: qbittorrent
+          defaultMode: 0400
           items:
             - key: wg0.conf
               path: wg0.conf

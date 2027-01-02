@@ -12,5 +12,4 @@ resources:
 configMapGenerator:
   - name: qbittorrent-network
     files:
-      - wg0-post.sh
       - qui-resolv.conf
