@@ -61,7 +61,7 @@ metadata:
     backup.efym.net/deployment: qbittorrent
 type: Opaque
 stringData:
-  RESTIC_REPOSITORY: s3:https://s3.eu-central-003.backblazeb2.com/tw1zr-lab-volsync/volsync/qbittorrent-data
+  RESTIC_REPOSITORY: s3:https://s3.eu-central-003.backblazeb2.com/tw1zr-lab-volsync/volsync/qbittorrent-config
   RESTIC_PASSWORD: "${RESTIC_PASSWORD_QBITTORRENT_DATA}"
   AWS_ACCESS_KEY_ID: "${B2_ACCESS_KEY_ID}"
   AWS_SECRET_ACCESS_KEY: "${B2_SECRET_ACCESS_KEY}"

@@ -61,7 +61,7 @@ metadata:
   name: qbittorrent-data
   namespace: default
 spec:
-  sourcePVC: qbittorrent-data
+  sourcePVC: qbittorrent-config
   trigger:
     schedule: "0 1 * * *"
   restic:
