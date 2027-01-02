@@ -7,6 +7,8 @@ metadata:
     app: jellyfin
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: jellyfin
@@ -15,6 +17,8 @@ spec:
       labels:
         app: jellyfin
     spec:
+      nodeSelector:
+        kubernetes.io/hostname: "${NODE_2_NAME}"
       enableServiceLinks: true
       securityContext:
         # runAsUser: 1000
