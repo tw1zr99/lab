@@ -84,14 +84,16 @@ spec:
             memory: 128Mi
         command:
           - sh
-          - -c
-          - chown 1000:1000 /qui-config
+          - -ec
+          - chown 1000:1000 /qui-config /qbittorrent-config
         volumeMounts:
           - name: qui-data
             mountPath: /qui-config
+          - name: qbittorrent-config
+            mountPath: /qbittorrent-config
       containers:
       - name: qbittorrent
-        image: ghcr.io/hotio/qbittorrent:${QBITTORRENT_IMAGE_TAG}
+        image: lscr.io/linuxserver/qbittorrent:${QBITTORRENT_IMAGE_TAG}
         imagePullPolicy: Always
         resources:
           requests:
@@ -109,10 +111,14 @@ spec:
         env:
         - name: TZ
           value: "Europe/London"
-        - name: VPN_ENABLED
-          value: "false"
+        - name: WEBUI_PORT
+          value: "8080"
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
         volumeMounts:
-        - name: qbittorrent-data
+        - name: qbittorrent-config
           mountPath: /config
         - name: qbittorrent-downloads
           mountPath: /downloads
@@ -166,9 +172,9 @@ spec:
           subPath: qui-resolv.conf
           readOnly: true
       volumes:
-      - name: qbittorrent-data
+      - name: qbittorrent-config
         persistentVolumeClaim:
-          claimName: qbittorrent-data
+          claimName: qbittorrent-config
       - name: qbittorrent-downloads
         persistentVolumeClaim:
           claimName: qbittorrent-downloads

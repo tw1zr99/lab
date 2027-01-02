@@ -82,7 +82,7 @@ spec:
   restic:
     repository: volsync-qbittorrent-data
     restoreAsOf: "${RESTORE_AS_OF}"
-    destinationPVC: qbittorrent-data
+    destinationPVC: qbittorrent-config
     copyMethod: Direct
     cacheStorageClassName: longhorn
     cleanupCachePVC: true
